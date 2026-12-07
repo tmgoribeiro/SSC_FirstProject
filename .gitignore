@@ -4,3 +4,6 @@
 .DS_Store
 *.class
 *~
+**/authserver/users.txt
+**/streamproxy/*.key
+**/streamproxy/*.salt

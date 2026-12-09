@@ -12,9 +12,10 @@ import java.util.*;
  */
 public final class Common {
     public static final int PORT = 5555;
-    public static final String USERS_FILE = "authserver/users.txt";   // WA2: run from WA1-Materials
+    public static final String USERS_FILE = "authserver/users.txt";   // run from WA1-Materials
+    public static final String AS_KEY = "authserver/as.key";          // private key of the AS
 
-    // WA2: fields of one line of users.txt
+    // fields of one line of users.txt
     // email;username;attributes;status;failed;maxFailed;kdf;hash;salt;publicKey
     public static final int EMAIL = 0;
     public static final int USERNAME = 1;

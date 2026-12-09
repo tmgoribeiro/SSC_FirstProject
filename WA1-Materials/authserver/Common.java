@@ -1,9 +1,13 @@
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
+import javax.crypto.Cipher;
 import java.io.*;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.*;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 
 /**
@@ -12,10 +16,12 @@ import java.util.*;
  */
 public final class Common {
     public static final int PORT = 5555;
-    public static final String USERS_FILE = "authserver/users.txt";   // run from WA1-Materials
-    public static final String AS_KEY = "authserver/as.key";          // private key of the AS
+    public static final String USERS_FILE = "authserver/users.txt";   // WA2: run from WA1-Materials
+    public static final String AS_KEY = "authserver/as.key";          // WA2: private key of the AS
+    public static final long FRESHNESS_MS = 60_000;                   // WA2: max age of a request
+    public static final String AS_PUB = "streamproxy/as.pub";         // WA2: public key of the AS (client side)
 
-    // fields of one line of users.txt
+    // WA2: fields of one line of users.txt
     // email;username;attributes;status;failed;maxFailed;kdf;hash;salt;publicKey
     public static final int EMAIL = 0;
     public static final int USERNAME = 1;
@@ -57,6 +63,105 @@ public final class Common {
         byte[] b = new byte[len];
         in.readFully(b);
         return b;
+    }
+
+    /** WA2: REGISTER request (signed by the new user and encrypted with ECIES for the AS) */
+    public static byte[] registration(String email, String username, String attributes, int maxFailed,
+                                      byte[] pwHash, byte[] salt, byte[] publicKey,
+                                      byte[] nonce, long time) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream d = new DataOutputStream(bos);
+        d.writeUTF("3S-REGISTER-v1");          // domain separation
+        d.writeUTF(email);
+        d.writeUTF(username);
+        d.writeUTF(attributes);
+        d.writeInt(maxFailed);
+        writeBytes(d, pwHash);
+        writeBytes(d, salt);
+        writeBytes(d, publicKey);
+        writeBytes(d, nonce);                  // freshness: nonce + timestamp
+        d.writeLong(time);
+        d.flush();
+        return bos.toByteArray();
+    }
+
+    /** WA2: MODIFY request (signed with the registered key); empty values are not changed */
+    public static byte[] modification(String email, String username, String attributes,
+                                      byte[] pwHash, byte[] salt, byte[] nonce, long time) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream d = new DataOutputStream(bos);
+        d.writeUTF("3S-MODIFY-v1");            // domain separation
+        d.writeUTF(email);
+        d.writeUTF(username);
+        d.writeUTF(attributes);
+        writeBytes(d, pwHash);
+        writeBytes(d, salt);
+        writeBytes(d, nonce);                  // freshness: nonce + timestamp
+        d.writeLong(time);
+        d.flush();
+        return bos.toByteArray();
+    }
+
+    /** WA2: DELETE request (signed with the registered key) */
+    public static byte[] deletion(String email, byte[] nonce, long time) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream d = new DataOutputStream(bos);
+        d.writeUTF("3S-DELETE-v1");            // domain separation
+        d.writeUTF(email);
+        writeBytes(d, nonce);                  // freshness: nonce + timestamp
+        d.writeLong(time);
+        d.flush();
+        return bos.toByteArray();
+    }
+
+    /** WA2: answer of the AS to a request, signed by the AS */
+    public static byte[] answer(String status, byte[] request) throws IOException, GeneralSecurityException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream d = new DataOutputStream(bos);
+        d.writeUTF("3S-ANSWER-v1");            // domain separation
+        d.writeUTF(status);
+        writeBytes(d, MessageDigest.getInstance("SHA-256").digest(request));   // binds the answer to the request
+        d.flush();
+        return bos.toByteArray();
+    }
+
+    /** WA2: signs the request, encrypts it with ECIES for the AS, sends it and checks the AS answer.
+     *  Returns OK, FAIL, or INVALID ANSWER if the answer is not signed by the AS. */
+    public static String sendRequest(String op, byte[] request, PrivateKey key, String host) throws Exception {
+        Signature signer = Signature.getInstance("SHA256withECDSA");
+        signer.initSign(key);
+        signer.update(request);
+        byte[] signature = signer.sign();
+
+        PublicKey asPub = KeyFactory.getInstance("EC").generatePublic(
+                new X509EncodedKeySpec(Files.readAllBytes(Path.of(AS_PUB))));
+        Cipher cipher = Cipher.getInstance("ECIES", "BC");
+        cipher.init(Cipher.ENCRYPT_MODE, asPub);
+        byte[] encrypted = cipher.doFinal(request);
+
+        try (Socket socket = new Socket(host, PORT)) {
+            socket.setSoTimeout(60_000);
+            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+            DataInputStream in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out.writeUTF(op);
+            writeBytes(out, encrypted);
+            writeBytes(out, signature);
+            out.flush();
+
+            String status = in.readUTF();
+            byte[] asSignature = readBytes(in);
+            Signature sv = Signature.getInstance("SHA256withECDSA");
+            sv.initVerify(asPub);
+            sv.update(answer(status, encrypted));
+            return sv.verify(asSignature) ? status : "INVALID ANSWER";
+        }
+    }
+
+    /** WA2: 16 random bytes for the freshness of a request */
+    public static byte[] nonce() {
+        byte[] nonce = new byte[16];
+        new SecureRandom().nextBytes(nonce);
+        return nonce;
     }
 
     /** Returns the fields of the user's line, or null. */

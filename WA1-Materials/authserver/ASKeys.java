@@ -8,7 +8,7 @@ import java.security.spec.ECGenParameterSpec;
  */
 public class ASKeys {
     public static void main(String[] args) throws Exception {
-        if (Files.exists(Path.of(Common.AS_KEY))) {                            //never overwrite the AS identity
+        if (Files.exists(Path.of(Common.AS_KEY))) {                            // WA2: never overwrite the AS identity
             System.out.println(Common.AS_KEY + " already exists (delete it to create a new key pair)");
             return;
         }

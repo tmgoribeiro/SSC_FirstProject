@@ -49,10 +49,10 @@ public class Modify {
 
         if (salt.length > 0)
             Files.write(Path.of("streamproxy", username + ".salt"), salt);
-        if (!newUsername.isEmpty()) {                                          // local files follow the new username
-            Files.move(Path.of("streamproxy", username + ".key"), Path.of("streamproxy", newUsername + ".key"));
-            Files.move(Path.of("streamproxy", username + ".salt"), Path.of("streamproxy", newUsername + ".salt"));
-        }
+        if (!newUsername.isEmpty())                                            // local files follow the new username
+            for (String ext : new String[] { ".key", ".salt", ".pub", ".cnt" })
+                if (Files.exists(Path.of("streamproxy", username + ext)))
+                    Files.move(Path.of("streamproxy", username + ext), Path.of("streamproxy", newUsername + ext));
         System.out.println("User '" + email + "' modified");
     }
 }

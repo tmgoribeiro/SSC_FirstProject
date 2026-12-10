@@ -27,8 +27,8 @@ public class Delete {
         System.out.println("Server response: " + status);
         if (!status.equals("OK")) return;
 
-        Files.deleteIfExists(Path.of("streamproxy", username + ".key"));
-        Files.deleteIfExists(Path.of("streamproxy", username + ".salt"));
+        for (String ext : new String[] { ".key", ".salt", ".pub", ".cnt" })
+            Files.deleteIfExists(Path.of("streamproxy", username + ext));
         System.out.println("User '" + email + "' deleted");
     }
 }

@@ -49,6 +49,7 @@ public class Enroll {
         // Private key stays with the client (PKCS#8). Protect this file in real use.
         Files.write(Path.of("streamproxy", username + ".key"), kp.getPrivate().getEncoded());
         Files.write(Path.of("streamproxy", username + ".salt"), salt);         // WA2: the Proxy needs it to compute the hash
-        System.out.println("User '" + email + "' enrolled: streamproxy/" + username + ".key and .salt created");
+        Files.write(Path.of("streamproxy", username + ".pub"), kp.getPublic().getEncoded());   // WA2: sent in the Claiming Credential
+        System.out.println("User '" + email + "' enrolled: streamproxy/" + username + ".key, .salt and .pub created");
     }
 }

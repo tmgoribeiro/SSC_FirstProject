@@ -20,6 +20,7 @@ public final class Common {
     public static final String AS_KEY = "authserver/as.key";          // WA2: private key of the AS
     public static final long FRESHNESS_MS = 60_000;                   // WA2: max age of a request
     public static final String AS_PUB = "streamproxy/as.pub";         // WA2: public key of the AS (client side)
+    public static final String AUDIENCE = "3S-StreamServer";          // WA2: the only audience of the tokens
 
     // WA2: fields of one line of users.txt
     // email;username;attributes;status;failed;maxFailed;kdf;hash;salt;publicKey;counter
@@ -151,6 +152,7 @@ public final class Common {
 
             String status = in.readUTF();
             byte[] asSignature = readBytes(in);
+            in.readUTF();                                                     // token (only in AUTH answers)
             Signature sv = Signature.getInstance("SHA256withECDSA");
             sv.initVerify(asPub);
             sv.update(answer(status, encrypted));

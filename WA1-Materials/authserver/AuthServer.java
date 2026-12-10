@@ -3,6 +3,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import javax.crypto.Cipher;
 import java.io.*;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.*;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -10,7 +11,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 
 /**
- * Authentication Server: registry management API (REGISTER, MODIFY, DELETE) over TCP.
+ * Authentication Server: management API (REGISTER, MODIFY, DELETE) and authentication (AUTH) over TCP.
  * Use: java AuthServer
  */
 public class AuthServer {
@@ -43,10 +44,16 @@ public class AuthServer {
 
             byte[] plain = decrypt(request);
             boolean ok = false;
+            String token = "";                                                // WA2: Authentication-Proof Credential
             if (plain != null) {
                 if (op.equals("REGISTER")) ok = register(plain, signature);
                 else if (op.equals("MODIFY")) ok = modify(plain, signature);
                 else if (op.equals("DELETE")) ok = delete(plain, signature);
+                else if (op.equals("AUTH")) {
+                    token = authenticate(plain);
+                    ok = token != null;
+                    if (!ok) token = "";
+                }
                 else reject("unknown operation " + op);
             }
             String status = ok ? "OK" : "FAIL";
@@ -57,6 +64,7 @@ public class AuthServer {
             signer.update(Common.answer(status, request));
             out.writeUTF(status);
             Common.writeBytes(out, signer.sign());
+            out.writeUTF(token);
             out.flush();
             System.out.println(">>> " + op + ": " + status);
 
@@ -192,6 +200,105 @@ public class AuthServer {
         } catch (Exception e) {
             return reject("exception: " + e);
         }
+    }
+
+    /** WA2: validates a Claiming Credential and returns the Authentication-Proof Credential, or null */
+    static synchronized String authenticate(byte[] plain) {
+        try {
+            DataInputStream d = new DataInputStream(new ByteArrayInputStream(plain));
+            String cc = d.readUTF();                                          // Claiming Credential (signed)
+            byte[] upk = Common.readBytes(d);                                 // user public key (not signed)
+
+            Map<String, String> claim = Jws.peek(cc);
+            if (claim == null || claim.get("sub") == null) return rejectAuth(null, "malformed credential");
+            String[] user = Common.findUser(claim.get("sub"));
+            if (user == null) return rejectAuth(null, "unknown user");
+            if (!user[Common.STATUS].equals("ACTIVE")) return rejectAuth(null, "account blocked");
+
+            // a) Public key as registered, and signature checked with the registered key
+            byte[] registered = Base64.getDecoder().decode(user[Common.PUBKEY]);
+            // (failures before a valid signature are not counted: anyone could cause them and block the user)
+            if (!MessageDigest.isEqual(upk, registered)) return rejectAuth(null, "public key not registered");
+            PublicKey pub = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(registered));
+            claim = Jws.verify(cc, pub, "3S-CC");
+            if (claim == null) return rejectAuth(null, "bad signature");
+
+            // b) Freshness: recent request and nonce never seen (a replay is not counted as a failure)
+            long now = System.currentTimeMillis() / 1000;
+            long iat = Long.parseLong(claim.get("iat"));
+            if (!fresh(Jws.unb64u(claim.get("nonce")), iat * 1000)) return rejectAuth(null, "replayed or old request");
+
+            // c) Secondary identifier and attributes registered for the user
+            if (!user[Common.USERNAME].equals(claim.get("uid"))) return rejectAuth(user, "bad username");
+            List<String> attributes = Arrays.asList(user[Common.ATTRIBUTES].split(","));
+            String attr = claim.get("attr");
+            if (attr == null || attr.isEmpty()) return rejectAuth(user, "no attributes");
+            for (String a : attr.split(","))
+                if (!attributes.contains(a)) return rejectAuth(user, "attribute not registered: " + a);
+
+            // d) Known audience and Proxy identification
+            if (!Common.AUDIENCE.equals(claim.get("aud"))) return rejectAuth(user, "unknown audience");
+            String proxy = claim.get("proxy");
+            if (proxy == null || proxy.isEmpty()) return rejectAuth(user, "no proxy identification");
+
+            // e) Requested validity: starts now, 30 to 150 seconds
+            long nbf = Long.parseLong(claim.get("nbf"));
+            long exp = Long.parseLong(claim.get("exp"));
+            if (Math.abs(nbf - now) > Common.FRESHNESS_MS / 1000) return rejectAuth(user, "bad start time");
+            if (exp - nbf < 30 || exp - nbf > 150) return rejectAuth(user, "validity must be 30 to 150 s");
+
+            // f) Counter must increase (signature counter)
+            long cnt = Long.parseLong(claim.get("cnt"));
+            if (cnt <= Long.parseLong(user[Common.COUNTER])) return rejectAuth(user, "counter not increased");
+
+            // g) Password-derived value: constant-time compare
+            byte[] stored = Base64.getDecoder().decode(user[Common.HASH]);
+            if (!MessageDigest.isEqual(Jws.unb64u(claim.get("pwd")), stored)) return rejectAuth(user, "wrong password");
+
+            // Success: reset failures, store the counter
+            user[Common.FAILED] = "0";
+            user[Common.COUNTER] = Long.toString(cnt);
+            Common.saveUser(user);
+
+            byte[] jti = new byte[16];
+            new SecureRandom().nextBytes(jti);
+            Map<String, Object> proof = new LinkedHashMap<>();
+            proof.put("iss", "3S-AS");
+            proof.put("sub", user[Common.EMAIL]);
+            proof.put("uid", user[Common.USERNAME]);
+            proof.put("proxy", proxy);
+            proof.put("pkid", Jws.b64u(MessageDigest.getInstance("SHA-256").digest(upk)));
+            proof.put("upk", Jws.b64u(upk));
+            proof.put("aud", Common.AUDIENCE);
+            proof.put("nbf", nbf);
+            proof.put("exp", exp);
+            proof.put("iat", now);
+            proof.put("nonce", claim.get("nonce"));
+            proof.put("cch", Jws.b64u(MessageDigest.getInstance("SHA-256").digest(cc.getBytes(StandardCharsets.US_ASCII))));
+            proof.put("jti", Jws.b64u(jti));
+            System.out.println("  authenticated '" + user[Common.EMAIL] + "' (proxy " + proxy + ")");
+            return Jws.sign(proof, asKey, "3S-APC");
+        } catch (Exception e) {
+            return rejectAuth(null, "exception: " + e);
+        }
+    }
+
+    /** WA2: failed authentication: counts the failure and blocks the account at the threshold */
+    private static String rejectAuth(String[] user, String reason) {
+        reject(reason);
+        if (user == null) return null;
+        try {
+            int failed = Integer.parseInt(user[Common.FAILED]) + 1;
+            user[Common.FAILED] = Integer.toString(failed);
+            if (failed >= Integer.parseInt(user[Common.MAX_FAILED])) {
+                user[Common.STATUS] = "BLOCKED";
+                System.out.println("  account '" + user[Common.EMAIL] + "' BLOCKED after " + failed + " failures");
+            }
+            Common.saveUser(user);
+        } catch (IOException e) {
+            System.out.println("  cannot update failures: " + e);
+        }
+        return null;
     }
 
     /** WA2: ECDSA signature checked with the public key stored for the user */

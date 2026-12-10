@@ -22,7 +22,7 @@ public final class Common {
     public static final String AS_PUB = "streamproxy/as.pub";         // WA2: public key of the AS (client side)
 
     // WA2: fields of one line of users.txt
-    // email;username;attributes;status;failed;maxFailed;kdf;hash;salt;publicKey
+    // email;username;attributes;status;failed;maxFailed;kdf;hash;salt;publicKey;counter
     public static final int EMAIL = 0;
     public static final int USERNAME = 1;
     public static final int ATTRIBUTES = 2;
@@ -33,7 +33,8 @@ public final class Common {
     public static final int HASH = 7;
     public static final int SALT = 8;
     public static final int PUBKEY = 9;
-    public static final int FIELDS = 10;
+    public static final int COUNTER = 10;
+    public static final int FIELDS = 11;
     public static final String KDF_NAME = "argon2id:v19:t3:m65536:p2";   // WA2: parameters of argon2()
 
     /** Argon2id; parameters must be identical at enrollment and at login. */

@@ -105,6 +105,8 @@ public class AuthServer {
             // c) Fields that can be stored in users.txt
             if ((email + username + attributes).contains(";") || email.isEmpty() || username.isEmpty())
                 return reject("invalid fields");
+            if (!attributes.matches("[^=,;]+=[^=,;]+(,[^=,;]+=[^=,;]+)*"))
+                return reject("at least one attribute k=v is required");
             if (maxFailed < 1) return reject("invalid maxFailed");
             if (pwHash.length != 32 || salt.length != 16) return reject("invalid password verifier");
 
@@ -122,6 +124,7 @@ public class AuthServer {
             user[Common.HASH] = B64E.encodeToString(pwHash);
             user[Common.SALT] = B64E.encodeToString(salt);
             user[Common.PUBKEY] = B64E.encodeToString(publicKey);
+            user[Common.COUNTER] = "0";
             Common.saveUser(user);
             System.out.println("  registered '" + email + "'");
             return true;
@@ -148,13 +151,14 @@ public class AuthServer {
             if (!user[Common.STATUS].equals("ACTIVE")) return reject("account blocked");
             if (!signedByUser(user, plain, signature)) return reject("bad signature");
             if (!fresh(nonce, time)) return reject("replayed or old request");
-            if ((username + attributes).contains(";")) return reject("invalid fields");
+            if (username.contains(";")) return reject("invalid fields");
+            if (!attributes.isEmpty() && !attributes.matches("[^=,;]+=[^=,;]+(,[^=,;]+=[^=,;]+)*"))
+                return reject("invalid attributes");
             if (pwHash.length != 0 && (pwHash.length != 32 || salt.length != 16))
                 return reject("invalid password verifier");
 
             if (!username.isEmpty()) user[Common.USERNAME] = username;          // empty = not changed
-            if (attributes.equals("=")) user[Common.ATTRIBUTES] = "";             // "=" = clear
-            else if (!attributes.isEmpty()) user[Common.ATTRIBUTES] = attributes;
+            if (!attributes.isEmpty()) user[Common.ATTRIBUTES] = attributes;
             if (pwHash.length != 0) {
                 user[Common.HASH] = B64E.encodeToString(pwHash);
                 user[Common.SALT] = B64E.encodeToString(salt);

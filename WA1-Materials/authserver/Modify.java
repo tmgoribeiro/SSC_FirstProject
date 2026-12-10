@@ -6,12 +6,12 @@ import java.security.spec.PKCS8EncodedKeySpec;
 
 /**
  * Changes the username, attributes and/or password of an enrolled user ("-" keeps the current value).
- * Use: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | - | none> <newPassword | -> [host]
+ * Use: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | -> <newPassword | -> [host]
  */
 public class Modify {
     public static void main(String[] args) throws Exception {
         if (args.length < 5) {
-            System.out.println("Usage: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | - | none> <newPassword | -> [host]");
+            System.out.println("Usage: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | -> <newPassword | -> [host]");
             return;
         }
         Security.addProvider(new BouncyCastleProvider());
@@ -19,12 +19,10 @@ public class Modify {
         String username = args[1];
         String newUsername = args[2].equals("-") ? "" : args[2];
         String attributes = args[3].equals("-") ? "" : args[3];
-        if (attributes.equals("none")) attributes = "=";                       // "=" asks the AS to clear the attributes
         String host = args.length > 5 ? args[5] : "localhost";
 
-        if (!attributes.isEmpty() && !attributes.equals("=")
-                && !attributes.matches("[^=,;]+=[^=,;]+(,[^=,;]+=[^=,;]+)*")) {
-            System.out.println("Attributes must be k1=v1,k2=v2, - (keep) or none (clear)");
+        if (!attributes.isEmpty() && !attributes.matches("[^=,;]+=[^=,;]+(,[^=,;]+=[^=,;]+)*")) {
+            System.out.println("Attributes must be k1=v1,k2=v2 or - (keep)");
             return;
         }
         if (newUsername.contains(";")) {

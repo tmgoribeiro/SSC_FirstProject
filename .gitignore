@@ -11,3 +11,7 @@
 **/as.pub
 **/streamproxy/*.pub
 **/streamproxy/*.cnt
+**/streamserver/ss.key
+**/ss.pub
+**/streamserver/ss.key
+**/ss.pub

@@ -7,7 +7,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.Security;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.concurrent.Executors;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 /**
  * Secure Stream Server: answers the handshake of the proxy and sends the requested movie as encrypted blocks (Type 4) ending with an END (Type 5)
@@ -17,21 +24,30 @@ public class OriginSocketServer {
 
     static final int BLOCK_SIZE = 1024;
     
-    static CryptoConfig cfg;                                                    // WA1
+    // WA2: no configuration file with keys; the keys of each session come from the handshake (ECDH + HKDF)
+    static final String SS_KEY = "streamserver/ss.key";                       // WA2: identity of the Stream Server
+    static PrivateKey ssKey;                                                    // WA2: signs message 2
+    static PublicKey asPub;                                                     // WA2: verifies the tokens
+    static int[] policy;                                                        // WA2: accepted ciphersuites, by preference
 
     /**
      * Start the server and handle each proxy connection in its own thread
      *
-     * @param args : [port] [mediaDir] [config file]
+     * @param args : [port] [mediaDir] [ciphersuites file]
      */
     public static void main(String[] args) throws Exception {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 8081;
         Path root = Paths.get(args.length > 1 ? args[1] : "media").toAbsolutePath().normalize();
-        cfg = CryptoConfig.load(args.length > 2 ? args[2] : "sservercrypto.config");   // WA1 (read + validate)
+        Security.addProvider(new BouncyCastleProvider());                       // WA2
+        policy = CipherSuites.load(args.length > 2 ? args[2] : "streamserver/ciphersuites.txt");          // WA2
+        ssKey = KeyFactory.getInstance("EC").generatePrivate(
+                new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of(SS_KEY))));                       // WA2
+        asPub = KeyFactory.getInstance("EC").generatePublic(
+                new X509EncodedKeySpec(Files.readAllBytes(Path.of("streamserver", "as.pub"))));       // WA2
 
         try (ServerSocket server = new ServerSocket(port)) {
             System.out.println("Origin server on http://localhost:" + port + "/media/<file.mp4>  (dir: " + root + ")");
-            System.out.println("Secure Stream Server: " + cfg.proposal());     // WA1
+            System.out.println("Secure Stream Server accepts: " + CipherSuites.names(policy));   // WA2
             var pool = Executors.newCachedThreadPool();
             while (true) {
                 Socket client = server.accept();
@@ -52,9 +68,11 @@ public class OriginSocketServer {
             var out = socket.getOutputStream();
 
             // WA1: the handshake (types 1, 2, 3) replaces the HTTP request line + headers
-            SecureChannel ch = new SecureChannel(in, out, new CryptoSuite(cfg));
+            SecureChannel ch = new SecureChannel(in, out, null);                // WA2: keys only after the handshake
             try {
-                Handshake.Result r = Handshake.server(ch, cfg);
+                Handshake.Result r = Handshake.server(ch, ssKey, asPub, policy);          // WA2
+                System.out.println(r.user + " requested " + r.media.split("\r\n")[0]
+                        + " with " + CipherSuites.name(r.cipherSuite));        // WA2
 
                 // WA1: MEDIA = movie name || "\r\n" || Range header of the browser (empty if none)
                 String[] media = r.media.split("\r\n", -1);

@@ -29,6 +29,8 @@ public class Protocol
     public static final int ALERT_CONFIG_REJECTED    = 6;  // proposed configuration not compatible
     public static final int ALERT_BAD_CHALLENGE      = 7;  // wrong response R to SRV
     public static final int ALERT_MEDIA_NOT_FOUND    = 8;  // not used: a missing movie gets an HTTP 404 inside the stream
+    public static final int ALERT_BAD_TOKEN          = 9;  // WA2: authentication token invalid, expired or not for this server
+    public static final int ALERT_BAD_SIGNATURE      = 10; // WA2: ECDSA signature of a handshake message is not valid
 
     /**
      * Name of an alert code
@@ -48,6 +50,8 @@ public class Protocol
             case ALERT_CONFIG_REJECTED:    return "CONFIG_REJECTED";
             case ALERT_BAD_CHALLENGE:      return "BAD_CHALLENGE";
             case ALERT_MEDIA_NOT_FOUND:    return "MEDIA_NOT_FOUND";
+            case ALERT_BAD_TOKEN:          return "BAD_TOKEN";                  // WA2
+            case ALERT_BAD_SIGNATURE:      return "BAD_SIGNATURE";              // WA2
             default:                       return "ALERT_" + code;
         }
     }

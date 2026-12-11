@@ -14,6 +14,7 @@ public class ProxyMetrics {
     private long fileSize = -1;       // size of the original file
     private long blocksForwarded = 0;
     private long mediaBytes = 0;
+    private String suite;             // WA2: ciphersuite negotiated in the handshake
 
     /**
      * Create the metrics of one stream
@@ -31,6 +32,15 @@ public class ProxyMetrics {
      */
     public void start() {
         t0 = System.nanoTime();
+    }
+
+    /**
+     * WA2: store the ciphersuite negotiated in the handshake
+     *
+     * @param code : TLS 1.3 code of the ciphersuite
+     */
+    public void suite(int code) {
+        suite = CipherSuites.name(code);
     }
 
     /**
@@ -71,6 +81,8 @@ public class ProxyMetrics {
         double s = t0 == 0 ? 0 : (System.nanoTime() - t0) / 1e9;
         System.out.println("[metrics] " + name + (range == null ? "" : "  (Range " + range + ")")
                 + "  HTTP " + code + "  " + end);
+        if (suite != null)
+            System.out.println("   ciphersuite               : " + suite);           // WA2
         System.out.println("   encrypted blocks received : " + (sin == null ? 0 : sin.blocksReceived));
         System.out.println("   decrypted blocks forwarded: " + blocksForwarded);
         System.out.println("   media bytes forwarded     : " + mediaBytes + "  (asked " + asked + ", original file " + fileSize + ")");

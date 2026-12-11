@@ -6,7 +6,12 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.Security;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.concurrent.Executors;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
@@ -18,7 +23,10 @@ public class ProxySocketServer {
 
     static final int BLOCK_SIZE = 1024;
 
-    static CryptoConfig cfg;                                                    // WA1
+    // WA2: no configuration file with keys; the keys of each session come from the handshake (ECDH + HKDF)
+    static int[] proposal;                                                      // WA2: ciphersuites proposed, by preference
+    static PrivateKey userKey;                                                  // WA2: signs message 1 (public key in the token)
+    static PublicKey ssPub;                                                     // WA2: verifies the Stream Server signature
 
     // WA2: user operating this Proxy and its Authentication-Proof Credential
     static String email, username, attributes, asHost, proxyName;
@@ -48,17 +56,17 @@ public class ProxySocketServer {
     /**
      * Start the proxy and handle each browser connection in its own thread
      *
-     * @param args : port originHost originPort config email username attributes [asHost]
+     * @param args : port originHost originPort ciphersuites email username attributes [asHost]
      */
     public static void main(String[] args) throws Exception {
         if (args.length < 7) {                                                  // WA2
-            System.out.println("Use: java ProxySocketServer <port> <originHost> <originPort> <config> <email> <username> <k1=v1,...> [asHost]");
+            System.out.println("Use: java ProxySocketServer <port> <originHost> <originPort> <ciphersuites> <email> <username> <k1=v1,...> [asHost]");
             System.exit(-1);
         }
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
         String originHost = args.length > 1 ? args[1] : "localhost";
         int originPort = args.length > 2 ? Integer.parseInt(args[2]) : 8081;
-        cfg = CryptoConfig.load(args.length > 3 ? args[3] : "proxycrypto.config");    // WA1 (read + validate)
+        proposal = CipherSuites.load(args[3]);                                  // WA2
 
         // WA2: authentication of the user and of this Proxy instance with the Authentication Server
         Security.addProvider(new BouncyCastleProvider());
@@ -71,6 +79,10 @@ public class ProxySocketServer {
             System.out.println("User '" + username + "' is not enrolled on this Proxy (run Enroll first)");
             System.exit(-1);
         }
+        userKey = KeyFactory.getInstance("EC").generatePrivate(
+                new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of("streamproxy", username + ".key"))));   // WA2
+        ssPub = KeyFactory.getInstance("EC").generatePublic(
+                new X509EncodedKeySpec(Files.readAllBytes(Path.of("streamproxy", "ss.pub"))));        // WA2
         char[] password = Login.readPassword();
         pwHash = Common.argon2(password, Files.readAllBytes(Path.of("streamproxy", username + ".salt")));
         Arrays.fill(password, '\0');
@@ -83,7 +95,7 @@ public class ProxySocketServer {
 
         try (ServerSocket server = new ServerSocket(port)) {
             System.out.println("Proxy on http://localhost:" + port + "/  ->  http://" + originHost + ":" + originPort);
-            System.out.println("Secure Proxy: " + cfg.proposal());              // WA1
+            System.out.println("Secure Proxy proposes: " + CipherSuites.names(proposal));   // WA2
             System.out.println("Authenticated as " + email + " (" + proxyName + "), token valid for "
                     + (tokenExp - System.currentTimeMillis() / 1000) + " s");   // WA2
             System.out.println(Long.getLong("rate", 0) > 0                     // WA1
@@ -176,16 +188,18 @@ public class ProxySocketServer {
 
             // WA1: the handshake (types 1, 2, 3) replaces the HTTP request
             //      MEDIA = movie name || "\r\n" || Range header of the browser (empty if none)
-            SecureChannel ch = new SecureChannel(originIn, originOut, new CryptoSuite(cfg));
+            SecureChannel ch = new SecureChannel(originIn, originOut, null);    // WA2: keys only after the handshake
             ProxyMetrics stats = new ProxyMetrics(name, rangeHeader);
             SecureInputStream sin = null;
             boolean headersSent = false;
             String end = "INCOMPLETE";
             try {
-                Handshake.Result r = Handshake.proxy(ch, cfg, name + "\r\n" + (rangeHeader == null ? "" : rangeHeader));
+                Handshake.Result r = Handshake.proxy(ch, token(), userKey, ssPub, proposal,
+                        name + "\r\n" + (rangeHeader == null ? "" : rangeHeader));      // WA2: token + ECDH
                 sin = new SecureInputStream(ch, r.firstBlockSeq);
                 originIn = sin;                     // WA1: the same code below now reads the decrypted stream
                 stats.start();
+                stats.suite(r.cipherSuite);                                      // WA2
 
             // Parse the origin's status line + headers
             String statusLine = HttpUtil.readLine(originIn);

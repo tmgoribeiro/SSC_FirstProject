@@ -43,9 +43,15 @@ public class Login {
     /** Sends the Claiming Credential and returns the validated Authentication-Proof Credential, or null */
     public static String authenticate(String email, String username, char[] password, String attributes,
                                       String proxyName, int seconds, String host) throws Exception {
+        byte[] salt = Files.readAllBytes(Path.of("streamproxy", username + ".salt"));
+        return authenticate(email, username, Common.argon2(password, salt), attributes, proxyName, seconds, host);
+    }
+
+    /** Same, with the password-derived value already computed (the Proxy keeps it to renew the token) */
+    public static String authenticate(String email, String username, byte[] pwHash, String attributes,
+                                      String proxyName, int seconds, String host) throws Exception {
         PrivateKey privateKey = KeyFactory.getInstance("EC").generatePrivate(
                 new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of("streamproxy", username + ".key"))));
-        byte[] salt = Files.readAllBytes(Path.of("streamproxy", username + ".salt"));
         Path cntFile = Path.of("streamproxy", username + ".cnt");
         long cnt = Files.exists(cntFile) ? Long.parseLong(Files.readString(cntFile).trim()) : 0;
         PublicKey asPub = KeyFactory.getInstance("EC").generatePublic(
@@ -60,7 +66,7 @@ public class Login {
         claim.put("uid", username);
         claim.put("attr", attributes);
         claim.put("nonce", Jws.b64u(nonce));
-        claim.put("pwd", Jws.b64u(Common.argon2(password, salt)));
+        claim.put("pwd", Jws.b64u(pwHash));
         claim.put("nbf", now);
         claim.put("exp", now + seconds);
         claim.put("iat", now);
@@ -126,7 +132,7 @@ public class Login {
         return token;
     }
 
-    private static char[] readPassword() {
+    public static char[] readPassword() {
         if (System.console() != null) return System.console().readPassword("Password: ");
         System.out.print("Password (will be visible): ");   // fallback for IDEs
         return new Scanner(System.in).nextLine().toCharArray();

@@ -4,7 +4,12 @@ import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.Security;
+import java.util.Arrays;
 import java.util.concurrent.Executors;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 /**
  * Secure Proxy: serves the player page and relays /video/<file> from the Secure Stream Server through the secure channel (handshake + encrypted blocks)
@@ -14,6 +19,12 @@ public class ProxySocketServer {
     static final int BLOCK_SIZE = 1024;
 
     static CryptoConfig cfg;                                                    // WA1
+
+    // WA2: user operating this Proxy and its Authentication-Proof Credential
+    static String email, username, attributes, asHost, proxyName;
+    static byte[] pwHash;                                                       // WA2: Argon2(password, salt), kept to renew the token
+    static String token;                                                        // WA2
+    static long tokenExp;                                                       // WA2
 
     static final String INDEX_HTML = """
             <!doctype html>
@@ -37,17 +48,44 @@ public class ProxySocketServer {
     /**
      * Start the proxy and handle each browser connection in its own thread
      *
-     * @param args : [port] [originHost] [originPort] [config file]
+     * @param args : port originHost originPort config email username attributes [asHost]
      */
     public static void main(String[] args) throws Exception {
+        if (args.length < 7) {                                                  // WA2
+            System.out.println("Use: java ProxySocketServer <port> <originHost> <originPort> <config> <email> <username> <k1=v1,...> [asHost]");
+            System.exit(-1);
+        }
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
         String originHost = args.length > 1 ? args[1] : "localhost";
         int originPort = args.length > 2 ? Integer.parseInt(args[2]) : 8081;
         cfg = CryptoConfig.load(args.length > 3 ? args[3] : "proxycrypto.config");    // WA1 (read + validate)
 
+        // WA2: authentication of the user and of this Proxy instance with the Authentication Server
+        Security.addProvider(new BouncyCastleProvider());
+        email = args[4];
+        username = args[5];
+        attributes = args[6];
+        asHost = args.length > 7 ? args[7] : "localhost";
+        proxyName = "proxy-" + port;
+        if (!Files.exists(Path.of("streamproxy", username + ".key")) || !Files.exists(Path.of("streamproxy", username + ".salt"))) {
+            System.out.println("User '" + username + "' is not enrolled on this Proxy (run Enroll first)");
+            System.exit(-1);
+        }
+        char[] password = Login.readPassword();
+        pwHash = Common.argon2(password, Files.readAllBytes(Path.of("streamproxy", username + ".salt")));
+        Arrays.fill(password, '\0');
+        try {
+            token();
+        } catch (IOException e) {
+            System.out.println("Proxy not started: " + e.getMessage());
+            System.exit(-1);
+        }
+
         try (ServerSocket server = new ServerSocket(port)) {
             System.out.println("Proxy on http://localhost:" + port + "/  ->  http://" + originHost + ":" + originPort);
             System.out.println("Secure Proxy: " + cfg.proposal());              // WA1
+            System.out.println("Authenticated as " + email + " (" + proxyName + "), token valid for "
+                    + (tokenExp - System.currentTimeMillis() / 1000) + " s");   // WA2
             System.out.println(Long.getLong("rate", 0) > 0                     // WA1
                     ? "Pacing: " + Long.getLong("rate", 0) + " kB/s after a burst of " + Long.getLong("burst", 0) + " kB"
                     : "Pause between blocks: " + Long.getLong("delay", 0) + " ms");
@@ -237,6 +275,26 @@ public class ProxySocketServer {
                 stats.print(ch, sin, end);                                      // WA1: metrics
             }
         }
+    }
+
+    /**
+     * WA2: valid Authentication-Proof Credential; authenticates again when it is about to expire
+     *
+     * @return token : JWT signed by the Authentication Server
+     */
+    static synchronized String token() throws IOException {
+        long now = System.currentTimeMillis() / 1000;
+        if (token == null || now >= tokenExp - 10) {
+            try {
+                token = Login.authenticate(email, username, pwHash, attributes, proxyName, 150, asHost);
+            } catch (Exception e) {
+                token = null;
+                throw new IOException("authentication error: " + e.getMessage(), e);
+            }
+            if (token == null) throw new IOException("authentication refused by the Authentication Server");
+            tokenExp = Long.parseLong(Jws.peek(token).get("exp"));
+        }
+        return token;
     }
 
     /**

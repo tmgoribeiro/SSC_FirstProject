@@ -3,41 +3,31 @@ import java.util.Arrays;
 
 /**
  * Tests the encryption of each configuration: round-trip, fresh nonce, tampering rejected and bytes added per block
+ * WA2: tests the 3 TLS 1.3 ciphersuites (AEAD) with a random session key, as derived in the handshake
  *
- * Use: java CryptoSuiteTest <config file> ...
+ * Use: java CryptoSuiteTest
  */
 public class CryptoSuiteTest
 {
     static SecureRandom random = new SecureRandom();
 
+    static final int[] SUITES = { CipherSuites.TLS_AES_128_GCM_SHA256, CipherSuites.TLS_AES_256_GCM_SHA384,
+                                  CipherSuites.TLS_CHACHA20_POLY1305_SHA256 };       // WA2
+
     /**
-     * Run the tests for every configuration file
+     * Run the tests for every ciphersuite
      *
-     * @param args : configuration files
+     * @param args : none
      */
     public static void main(String[] args) throws Exception
     {
-        if (args.length == 0)
-        {
-            System.out.println("Use: java CryptoSuiteTest <config file> ...");
-            System.exit(-1);
-        }
         int failures = 0;
-        for (String file : args)
+        for (int code : SUITES)                                                     // WA2: no configuration files
         {
             System.out.println("======================================");
-            System.out.println(file);
-            CryptoConfig cfg;
-            try
-            {
-                cfg = CryptoConfig.load(file);
-            }
-            catch (CryptoException e)
-            {
-                System.out.println("REFUSED: " + e.getMessage());
-                continue;
-            }
-            System.out.println("Config: " + cfg.proposal() + (cfg.macAlgorithm != null ? " + " + cfg.macAlgorithm : ""));
+            System.out.println(CipherSuites.name(code));                            // WA2
+            CryptoConfig cfg = CipherSuites.config(code, randomBytes(CipherSuites.keyBytes(code)));   // WA2: random session key
+            System.out.println("Config: " + cfg.proposal() + ", key " + cfg.symKeySize + " bits");    // WA2
             CryptoSuite sender = new CryptoSuite(cfg);
             CryptoSuite receiver = new CryptoSuite(cfg);
 
@@ -99,7 +89,10 @@ public class CryptoSuiteTest
             }
         }
         System.out.println("======================================");
-        System.out.println(failures == 0 ? "ALL TESTS PASSED" : failures + " CONFIG(S) FAILED");
+        if (failures == 0)                                                          // WA2
+            System.out.println("ALL TESTS PASSED");
+        else
+            System.out.println(failures + " CIPHERSUITE(S) FAILED");
     }
 
     /**

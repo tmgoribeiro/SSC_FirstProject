@@ -10,10 +10,12 @@ public final class Jws {
     private static final Base64.Encoder B64U = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64UD = Base64.getUrlDecoder();
 
+    /** Base64url without padding (JWS encoding). */
     public static String b64u(byte[] b) {
         return B64U.encodeToString(b);
     }
 
+    /** Decode Base64url. */
     public static byte[] unb64u(String s) {
         return B64UD.decode(s);
     }
@@ -91,20 +93,24 @@ public final class Jws {
         return m;
     }
 
+    /** Escape quotes and backslashes for the JSON payload. */
     private static String escape(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
+    /** Skip white space from position i. */
     private static int skip(String s, int i) {
         while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
         return i;
     }
 
+    /** Check the expected character and move past it. */
     private static void expect(String s, int[] i, char c) {
         if (s.charAt(i[0]) != c) throw new IllegalArgumentException("expected " + c);
         i[0] = skip(s, i[0] + 1);
     }
 
+    /** Read a JSON string at position i[0]. */
     private static String string(String s, int[] i) {
         if (s.charAt(i[0]) != '"') throw new IllegalArgumentException("expected string");
         StringBuilder sb = new StringBuilder();
@@ -118,6 +124,7 @@ public final class Jws {
         return sb.toString();
     }
 
+    /** Read a JSON number at position i[0]. */
     private static String number(String s, int[] i) {
         int j = i[0];
         while (j < s.length() && (Character.isDigit(s.charAt(j)) || s.charAt(j) == '-')) j++;

@@ -3,7 +3,7 @@ import java.security.*;
 import java.security.spec.ECGenParameterSpec;
 
 /**
- * Generates the long-term ECDSA key pair of the Stream Server (identity in the handshake).
+ * WA2: generates the long-term ECDSA key pair of the Stream Server (identity in the handshake).
  * Use: java StreamKeys
  */
 public class StreamKeys {

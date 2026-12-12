@@ -1,0 +1,26 @@
+﻿======================================
+TLS_AES_128_GCM_SHA256
+Config: AES/GCM/96/NoPadding, key 128 bits
+1. round-trip              : OK
+2. new nonce every message : OK
+3. Mallory flips a digit   : REJECTED (Message integrity/authenticity check failed)
+4. every bit/AAD/truncated : all REJECTED
+5. bytes added per 1KB     : +28 (2,7%)
+======================================
+TLS_AES_256_GCM_SHA384
+Config: AES/GCM/96/NoPadding, key 256 bits
+1. round-trip              : OK
+2. new nonce every message : OK
+3. Mallory flips a digit   : REJECTED (Message integrity/authenticity check failed)
+4. every bit/AAD/truncated : all REJECTED
+5. bytes added per 1KB     : +28 (2,7%)
+======================================
+TLS_CHACHA20_POLY1305_SHA256
+Config: ChaCha20/Poly1305/96/NULL, key 256 bits
+1. round-trip              : OK
+2. new nonce every message : OK
+3. Mallory flips a digit   : REJECTED (Message integrity/authenticity check failed)
+4. every bit/AAD/truncated : all REJECTED
+5. bytes added per 1KB     : +28 (2,7%)
+======================================
+ALL TESTS PASSED

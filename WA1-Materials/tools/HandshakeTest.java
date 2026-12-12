@@ -1,104 +1,212 @@
 import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.Security;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 /**
- * Tests the handshake over real sockets, with a Mallory relay that changes, replays or reorders messages
+ * WA2: tests the handshake Proxy <-> Stream Server over real sockets: tokens, signatures,
+ * ciphersuite negotiation, and a Mallory relay that changes, replays or reorders messages.
+ * The test plays the role of the Authentication Server (as.key) to build valid, expired and forged tokens.
  *
- * Use: java HandshakeTest <proxy config> <server config> <other config>
+ * Use: java HandshakeTest <email> <username>     (after ASKeys, StreamKeys and Enroll)
  */
 public class HandshakeTest
 {
-    static ExecutorService pool = Executors.newCachedThreadPool();
+    // What Mallory does
+    static final int DIRECT       = 0;      // no Mallory
+    static final int RECORD       = 1;      // only records the messages of the Proxy
+    static final int DOWNGRADE_M1 = 2;      // changes the ciphersuite list in message 1 to AES-128 only
+    static final int DOWNGRADE_M2 = 3;      // changes the chosen ciphersuite in message 2 to AES-128
+
+    static final int[] ALL      = { CipherSuites.TLS_AES_256_GCM_SHA384, CipherSuites.TLS_CHACHA20_POLY1305_SHA256,
+                                    CipherSuites.TLS_AES_128_GCM_SHA256 };
+    static final int[] ONLY_128 = { CipherSuites.TLS_AES_128_GCM_SHA256 };
+    static final int[] ONLY_256 = { CipherSuites.TLS_AES_256_GCM_SHA384 };
+
+    static PrivateKey asKey, userKey, ssKey;
+    static PublicKey asPub, ssPub;
+    static byte[] upk;
+    static String email;
+    static byte[] recordedM1, recordedM3;   // messages of the Proxy recorded by Mallory in test 1
+    static String proxyResult, serverResult;
     static int failures = 0;
 
     /**
-     * Run the 7 handshake tests
+     * Run the 11 handshake tests
      *
-     * @param args : proxy config, server config (same as the proxy) and a different config
+     * @param args : email and username of an enrolled user
      */
     public static void main(String[] args) throws Exception
     {
-        if (args.length != 3)
+        if (args.length != 2)
         {
-            System.out.println("Use: java HandshakeTest <proxy config> <server config> <other config>");
+            System.out.println("Use: java HandshakeTest <email> <username>");
             System.exit(-1);
         }
-        CryptoConfig proxyCfg = CryptoConfig.load(args[0]);
-        CryptoConfig serverCfg = CryptoConfig.load(args[1]);
-        CryptoConfig otherCfg = CryptoConfig.load(args[2]);
-        CryptoConfig wrongKeyCfg = CryptoConfig.load(args[1]);
-        new SecureRandom().nextBytes(wrongKeyCfg.symKey);           // same algorithms, other keys
-        if (wrongKeyCfg.macKey != null) new SecureRandom().nextBytes(wrongKeyCfg.macKey);
+        String[] needed = { "authserver/as.key", "streamserver/as.pub", "streamserver/ss.key", "streamproxy/ss.pub",
+                            "streamproxy/" + args[1] + ".key", "streamproxy/" + args[1] + ".pub" };
+        for (int i = 0; i < needed.length; i++)
+        {
+            if (!Files.exists(Path.of(needed[i])))
+            {
+                System.out.println("Missing " + needed[i] + ": run ASKeys, StreamKeys and Enroll first");
+                System.exit(-1);
+            }
+        }
+        Security.addProvider(new BouncyCastleProvider());
+        email = args[0];
+        asKey = readPrivate("authserver/as.key");
+        asPub = readPublic("streamserver/as.pub");
+        ssKey = readPrivate("streamserver/ss.key");
+        ssPub = readPublic("streamproxy/ss.pub");
+        userKey = readPrivate("streamproxy/" + args[1] + ".key");
+        upk = Files.readAllBytes(Path.of("streamproxy", args[1] + ".pub"));
 
-        System.out.println("Proxy  config: " + proxyCfg.proposal());
-        System.out.println("Server config: " + serverCfg.proposal());
-        System.out.println();
+        long now = System.currentTimeMillis() / 1000;
+        String good = token(asKey, "3S-StreamServer", now, now + 120);
+        PrivateKey mallory = generateKeyPair().getPrivate();         // Mallory's own key
 
         // 1. normal handshake (through Mallory, who only records)
-        List<byte[]> recorded = new ArrayList<>();
-        test("1. normal handshake", proxyCfg, serverCfg, (i, m) -> { recorded.add(m.clone()); return m; },
+        test("1. normal handshake", good, userKey, ssKey, ssPub, ALL, ALL, RECORD,
              true, "OK", "OK");
 
-        // 2. incompatible proposal
-        test("2. incompatible config (proxy " + otherCfg.proposal() + ")", otherCfg, serverCfg, null,
-             false, "received alert CONFIG_REJECTED", "CONFIG_REJECTED");
+        // 2. key negotiation fails: no ciphersuite in common
+        test("2. no common ciphersuite (proxy AES-128, server AES-256)", good, userKey, ssKey, ssPub, ONLY_128, ONLY_256, DIRECT,
+             false, "CONFIG_REJECTED", "CONFIG_REJECTED");
 
-        // 3. same configuration, different key
-        test("3. same configuration, wrong key", proxyCfg, wrongKeyCfg, null,
-             false, "INTEGRITY_FAILURE", "received alert INTEGRITY_FAILURE");
+        // 3. token not issued by the Authentication Server
+        test("3. token signed by a fake AS", token(mallory, "3S-StreamServer", now, now + 120), userKey, ssKey, ssPub, ALL, ALL, DIRECT,
+             false, "BAD_TOKEN", "BAD_TOKEN");
 
-        // 4. Mallory changes the proposal (PCC) in message 1 (it goes in clear)
-        test("4. Mallory changes the PCC in message 1", proxyCfg, serverCfg,
-             (i, m) -> { if (i == 0) m[m.length - 1] ^= 0x01; return m; },
-             false, "received alert CONFIG_REJECTED", "CONFIG_REJECTED");
+        // 4. expired credential
+        test("4. expired token", token(asKey, "3S-StreamServer", now - 300, now - 200), userKey, ssKey, ssPub, ALL, ALL, DIRECT,
+             false, "BAD_TOKEN", "BAD_TOKEN");
 
-        // 5. Mallory changes SEQX in message 1 (it goes in clear)
-        test("5. Mallory changes SEQX in message 1", proxyCfg, serverCfg,
-             (i, m) -> { if (i == 0) m[Protocol.HEADER_SIZE + 7] ^= 0x01; return m; },
-             false, "BAD_SEQUENCE", "received alert BAD_SEQUENCE");
+        // 5. token issued for another service
+        test("5. token for another audience", token(asKey, "Other-Service", now, now + 120), userKey, ssKey, ssPub, ALL, ALL, DIRECT,
+             false, "BAD_TOKEN", "BAD_TOKEN");
 
-        // 6. Mallory replays the recorded messages 1 and 3 of test 1 to the server
-        replayTest("6. Mallory replays old messages 1 and 3", serverCfg, recorded);
+        // 6. Mallory stole a valid token but does not have the user's private key
+        test("6. stolen token, message 1 signed by Mallory", good, mallory, ssKey, ssPub, ALL, ALL, DIRECT,
+             false, "BAD_SIGNATURE", "BAD_SIGNATURE");
 
-        // 7. Mallory sends message 3 before message 1
-        outOfOrderTest("7. Mallory sends message 3 first", serverCfg, recorded);
+        // 7. Mallory removes the strong ciphersuites from message 1 (downgrade)
+        test("7. Mallory downgrades the proposal in message 1", good, userKey, ssKey, ssPub, ALL, ALL, DOWNGRADE_M1,
+             false, "BAD_SIGNATURE", "BAD_SIGNATURE");
+
+        // 8. Mallory changes the ciphersuite chosen by the server in message 2 (downgrade)
+        test("8. Mallory downgrades the choice in message 2", good, userKey, ssKey, ssPub, ALL, ALL, DOWNGRADE_M2,
+             false, "BAD_SIGNATURE", "BAD_SIGNATURE");
+
+        // 9. Mallory pretends to be the Stream Server (does not have ss.key)
+        test("9. fake Stream Server", good, userKey, mallory, ssPub, ALL, ALL, DIRECT,
+             false, "BAD_SIGNATURE", "BAD_SIGNATURE");
+
+        // 10. Mallory replays the message 1 recorded in test 1
+        sendRecorded("10. Mallory replays message 1 of test 1", recordedM1, "BAD_SEQUENCE");
+
+        // 11. Mallory sends message 3 before message 1
+        sendRecorded("11. Mallory sends message 3 first", recordedM3, "UNEXPECTED_MESSAGE");
 
         System.out.println("======================================");
-        System.out.println(failures == 0 ? "ALL TESTS PASSED" : failures + " TEST(S) FAILED");
-        pool.shutdownNow();
-        System.exit(failures == 0 ? 0 : 1);
+        if (failures == 0)
+            System.out.println("ALL TESTS PASSED");
+        else
+            System.out.println(failures + " TEST(S) FAILED");
+        System.exit(failures);
     }
 
-    // Proxy and Server
+    // Tokens and keys
 
     /**
-     * Server side: accept one connection and run the server handshake
+     * Build an Authentication-Proof Credential for the user, as the Authentication Server does
+     *
+     * @param signer : key that signs the token (as.key, or a fake one)
+     * @param audience : service the token is for
+     * @param nbf : not before (seconds)
+     * @param exp : expiration (seconds)
+     * @return token : signed JWS
+     */
+    static String token(PrivateKey signer, String audience, long nbf, long exp) throws Exception
+    {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", "3S-AS");
+        claims.put("sub", email);
+        claims.put("upk", Jws.b64u(upk));
+        claims.put("aud", audience);
+        claims.put("nbf", nbf);
+        claims.put("exp", exp);
+        return Jws.sign(claims, signer, "3S-APC");
+    }
+
+    /**
+     * Read a private key (PKCS#8)
+     *
+     * @param file : key file
+     * @return key : EC private key
+     */
+    static PrivateKey readPrivate(String file) throws Exception
+    {
+        return KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of(file))));
+    }
+
+    /**
+     * Read a public key (X.509)
+     *
+     * @param file : key file
+     * @return key : EC public key
+     */
+    static PublicKey readPublic(String file) throws Exception
+    {
+        return KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(Files.readAllBytes(Path.of(file))));
+    }
+
+    /**
+     * Generate an ECDSA key pair (secp256r1), used by Mallory
+     *
+     * @return kp : key pair
+     */
+    static KeyPair generateKeyPair() throws Exception
+    {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+        kpg.initialize(new ECGenParameterSpec("secp256r1"));
+        return kpg.generateKeyPair();
+    }
+
+    // Proxy and Stream Server
+
+    /**
+     * Stream Server side: accept one connection and run the server handshake
      *
      * @param ss : server socket
-     * @param cfg : server configuration
+     * @param key : signing key of the server (ss.key, or Mallory's)
+     * @param policy : ciphersuites accepted by the server
      * @return result : "OK ..." or the error seen by the server
      */
-    static String serverSide(ServerSocket ss, CryptoConfig cfg)
+    static String serverSide(ServerSocket ss, PrivateKey key, int[] policy)
     {
         try (Socket s = ss.accept())
         {
-            SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), new CryptoSuite(cfg));
+            SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), null);
             try
             {
-                Handshake.Result r = Handshake.server(ch, cfg);
-                return "OK (movie " + r.media + ", first block SEQ " + r.firstBlockSeq + ")";
+                Handshake.Result r = Handshake.server(ch, key, asPub, policy);
+                return "OK (" + r.user + ", " + r.media.trim() + ", " + CipherSuites.name(r.cipherSuite) + ")";
             }
             catch (ProtocolException e)
             {
@@ -120,18 +228,21 @@ public class HandshakeTest
      * Proxy side: connect and run the proxy handshake for "dante.mp4"
      *
      * @param port : port to connect to (server or Mallory)
-     * @param cfg : proxy configuration
+     * @param token : Authentication-Proof Credential
+     * @param key : key that signs message 1
+     * @param serverKey : public key the Proxy trusts for the Stream Server
+     * @param proposal : ciphersuites proposed by the Proxy
      * @return result : "OK ..." or the error seen by the proxy
      */
-    static String proxySide(int port, CryptoConfig cfg)
+    static String proxySide(int port, String token, PrivateKey key, PublicKey serverKey, int[] proposal)
     {
         try (Socket s = new Socket("localhost", port))
         {
-            SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), new CryptoSuite(cfg));
+            SecureChannel ch = new SecureChannel(s.getInputStream(), s.getOutputStream(), null);
             try
             {
-                Handshake.Result r = Handshake.proxy(ch, cfg, "dante.mp4");
-                return "OK (first block SEQ " + r.firstBlockSeq + ")";
+                Handshake.Result r = Handshake.proxy(ch, token, key, serverKey, proposal, "dante.mp4\r\n");
+                return "OK (" + CipherSuites.name(r.cipherSuite) + ", first block SEQ " + r.firstBlockSeq + ")";
             }
             catch (ProtocolException e)
             {
@@ -151,86 +262,65 @@ public class HandshakeTest
 
     // Tests
 
-    /** What Mallory does to each message sent by the proxy */
-    interface Tamper { byte[] apply(int index, byte[] message); }
-
     /**
-     * Run one handshake between proxy and server, optionally through Mallory
+     * Run one handshake between Proxy and Stream Server, optionally through Mallory
      *
      * @param name : test name
-     * @param proxyCfg : proxy configuration
-     * @param serverCfg : server configuration
-     * @param mallory : change applied to the proxy messages, or null (direct connection)
+     * @param token : token sent by the Proxy
+     * @param userKey : key that signs message 1
+     * @param serverKey : key that signs message 2
+     * @param serverPub : public key the Proxy trusts for the Stream Server
+     * @param proposal : ciphersuites proposed by the Proxy
+     * @param policy : ciphersuites accepted by the server
+     * @param attack : what Mallory does (DIRECT = no Mallory)
      * @param mustSucceed : true if the handshake must succeed
      * @param proxyExpect : text expected in the proxy result
      * @param serverExpect : text expected in the server result
      */
-    static void test(String name, CryptoConfig proxyCfg, CryptoConfig serverCfg, Tamper mallory,
+    static void test(String name, String token, PrivateKey userKey, PrivateKey serverKey, PublicKey serverPub,
+                     int[] proposal, int[] policy, int attack,
                      boolean mustSucceed, String proxyExpect, String serverExpect) throws Exception
     {
         try (ServerSocket server = new ServerSocket(0); ServerSocket relay = new ServerSocket(0))
         {
-            Future<String> srv = pool.submit(() -> serverSide(server, serverCfg));
+            serverResult = null;
+            Thread srv = new Thread(() -> serverResult = serverSide(server, serverKey, policy));
+            srv.start();
             int port = server.getLocalPort();
-            if (mallory != null)
+            if (attack != DIRECT)
             {
-                pool.submit(() -> relay(relay, server.getLocalPort(), mallory));
+                new Thread(() -> mallory(relay, server.getLocalPort(), attack)).start();
                 port = relay.getLocalPort();
             }
-            final int p = port;
-            Future<String> prx = pool.submit(() -> proxySide(p, proxyCfg));
-            String pr = prx.get(10, TimeUnit.SECONDS), sr = srv.get(10, TimeUnit.SECONDS);
-            boolean ok = pr.contains(proxyExpect) && sr.contains(serverExpect)
-                         && (mustSucceed == (pr.startsWith("OK") && sr.startsWith("OK")));
-            report(name, ok, pr, sr);
+            proxyResult = proxySide(port, token, userKey, serverPub, proposal);
+            srv.join(10000);
+            boolean ok = proxyResult.contains(proxyExpect) && serverResult != null && serverResult.contains(serverExpect)
+                         && mustSucceed == (proxyResult.startsWith("OK") && serverResult.startsWith("OK"));
+            report(name, ok, proxyResult, serverResult);
         }
     }
 
     /**
-     * Mallory replays the old messages 1 and 3 to a new server session
+     * Mallory connects to a new server session and sends a recorded message
      *
      * @param name : test name
-     * @param serverCfg : server configuration
-     * @param recorded : messages recorded in test 1
+     * @param message : recorded message (header and payload)
+     * @param serverExpect : text expected in the server result
      */
-    static void replayTest(String name, CryptoConfig serverCfg, List<byte[]> recorded) throws Exception
+    static void sendRecorded(String name, byte[] message, String serverExpect) throws Exception
     {
         try (ServerSocket server = new ServerSocket(0))
         {
-            Future<String> srv = pool.submit(() -> serverSide(server, serverCfg));
+            serverResult = null;
+            Thread srv = new Thread(() -> serverResult = serverSide(server, ssKey, ALL));
+            srv.start();
             try (Socket s = new Socket("localhost", server.getLocalPort()))
             {
-                OutputStream out = s.getOutputStream();
-                out.write(recorded.get(0));                         // old message 1
-                out.flush();
-                readMessage(new DataInputStream(s.getInputStream())); // new message 2 (new SRV)
-                out.write(recorded.get(1));                         // old message 3 (old R)
-                out.flush();
-                String sr = srv.get(10, TimeUnit.SECONDS);
-                report(name, sr.contains("BAD_CHALLENGE"), "(Mallory)", sr);
-            }
-        }
-    }
-
-    /**
-     * Mallory sends message 3 as the first message
-     *
-     * @param name : test name
-     * @param serverCfg : server configuration
-     * @param recorded : messages recorded in test 1
-     */
-    static void outOfOrderTest(String name, CryptoConfig serverCfg, List<byte[]> recorded) throws Exception
-    {
-        try (ServerSocket server = new ServerSocket(0))
-        {
-            Future<String> srv = pool.submit(() -> serverSide(server, serverCfg));
-            try (Socket s = new Socket("localhost", server.getLocalPort()))
-            {
-                s.getOutputStream().write(recorded.get(1));          // message 3 first
+                s.getOutputStream().write(message);
                 s.getOutputStream().flush();
-                String sr = srv.get(10, TimeUnit.SECONDS);
-                report(name, sr.contains("UNEXPECTED_MESSAGE"), "(Mallory)", sr);
+                srv.join(10000);
             }
+            report(name, serverResult != null && serverResult.contains(serverExpect), "(Mallory)", serverResult);
         }
     }
 
@@ -244,34 +334,33 @@ public class HandshakeTest
      */
     static void report(String name, boolean ok, String proxyResult, String serverResult)
     {
-        System.out.println((ok ? "OK   " : "FAIL ") + name);
+        if (ok)
+            System.out.println("OK   " + name);
+        else
+            System.out.println("FAIL " + name);
         System.out.println("       proxy : " + proxyResult);
         System.out.println("       server: " + serverResult);
-        if (!ok) failures++;
+        if (!ok)
+            failures++;
     }
 
     // Mallory (relay)
 
     /**
-     * Relay proxy -> server message by message (applying Mallory's change), server -> proxy as is
+     * Relay the messages of both sides, applying Mallory's attack
      *
-     * @param relay : socket where Mallory waits for the proxy
-     * @param serverPort : port of the server
-     * @param mallory : change applied to each proxy message
+     * @param relay : socket where Mallory waits for the Proxy
+     * @param serverPort : port of the Stream Server
+     * @param attack : what Mallory does
      */
-    static void relay(ServerSocket relay, int serverPort, Tamper mallory)
+    static void mallory(ServerSocket relay, int serverPort, int attack)
     {
         try (Socket fromProxy = relay.accept(); Socket toServer = new Socket("localhost", serverPort))
         {
-            pool.submit(() -> copy(toServer.getInputStream(), fromProxy.getOutputStream()));
-            DataInputStream in = new DataInputStream(fromProxy.getInputStream());
-            DataOutputStream out = new DataOutputStream(toServer.getOutputStream());
-            for (int i = 0; ; i++)
-            {
-                byte[] m = readMessage(in);
-                out.write(mallory.apply(i, m));
-                out.flush();
-            }
+            DataInputStream serverIn = new DataInputStream(toServer.getInputStream());
+            OutputStream proxyOut = fromProxy.getOutputStream();
+            new Thread(() -> forward(serverIn, proxyOut, false, attack)).start();
+            forward(new DataInputStream(fromProxy.getInputStream()), toServer.getOutputStream(), true, attack);
         }
         catch (IOException e)
         {
@@ -280,22 +369,71 @@ public class HandshakeTest
     }
 
     /**
-     * Copy all bytes from one stream to another
+     * Forward the messages of one side, message by message, changing them as the attack says
      *
-     * @param in : source stream
-     * @param out : destination stream
-     * @return null : (for use as a task)
+     * @param in : messages of one side
+     * @param out : the other side
+     * @param fromProxy : true for Proxy -> Stream Server
+     * @param attack : what Mallory does
      */
-    static Void copy(InputStream in, OutputStream out) throws IOException
+    static void forward(DataInputStream in, OutputStream out, boolean fromProxy, int attack)
     {
-        byte[] buf = new byte[4096];
-        int n;
         try
         {
-            while ((n = in.read(buf)) != -1) { out.write(buf, 0, n); out.flush(); }
+            for (int i = 0; ; i++)
+            {
+                byte[] m = readMessage(in);
+                if (fromProxy && attack == RECORD && i == 0)
+                    recordedM1 = m.clone();
+                if (fromProxy && attack == RECORD && i == 1)
+                    recordedM3 = m.clone();
+                if (fromProxy && attack == DOWNGRADE_M1 && i == 0)
+                    downgradeProposal(m);
+                if (!fromProxy && attack == DOWNGRADE_M2 && i == 0)
+                    downgradeChoice(m);
+                out.write(m);
+                out.flush();
+            }
         }
-        catch (IOException e) { /* closed */ }
-        return null;
+        catch (IOException e)
+        {
+            // one side closed
+        }
+    }
+
+    /**
+     * Change every ciphersuite proposed in message 1 to AES-128
+     * (message 1 = header || len || "3S-HELLO-v1" || token || n || n ciphersuites || ...)
+     *
+     * @param m : message 1
+     */
+    static void downgradeProposal(byte[] m)
+    {
+        int pos = Protocol.HEADER_SIZE + 4 + 2 + "3S-HELLO-v1".length();
+        int tokenLen = ((m[pos] & 0xff) << 8) | (m[pos + 1] & 0xff);
+        pos += 2 + tokenLen;
+        int n = ((m[pos] & 0xff) << 8) | (m[pos + 1] & 0xff);
+        pos += 2;
+        for (int i = 0; i < n; i++)
+        {
+            m[pos + 2 * i] = (byte) (CipherSuites.TLS_AES_128_GCM_SHA256 >> 8);
+            m[pos + 2 * i + 1] = (byte) CipherSuites.TLS_AES_128_GCM_SHA256;
+        }
+        System.out.println("       Mallory: proposal in message 1 changed to TLS_AES_128_GCM_SHA256 only");
+    }
+
+    /**
+     * Change the ciphersuite chosen in message 2 to AES-128
+     * (message 2 = header || len || "3S-SERVER-v1" || suite || ...)
+     *
+     * @param m : message 2
+     */
+    static void downgradeChoice(byte[] m)
+    {
+        int pos = Protocol.HEADER_SIZE + 4 + 2 + "3S-SERVER-v1".length();
+        m[pos] = (byte) (CipherSuites.TLS_AES_128_GCM_SHA256 >> 8);
+        m[pos + 1] = (byte) CipherSuites.TLS_AES_128_GCM_SHA256;
+        System.out.println("       Mallory: choice in message 2 changed to TLS_AES_128_GCM_SHA256");
     }
 
     /**

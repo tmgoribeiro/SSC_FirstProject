@@ -1,0 +1,37 @@
+﻿OK   1. normal handshake
+       proxy : OK (TLS_AES_256_GCM_SHA384, first block SEQ 251299014690407204)
+       server: OK (alice@fct.unl.pt, dante.mp4, TLS_AES_256_GCM_SHA384)
+OK   2. no common ciphersuite (proxy AES-128, server AES-256)
+       proxy : CONFIG_REJECTED: the Stream Server accepts none of TLS_AES_128_GCM_SHA256 -> alert sent
+       server: CONFIG_REJECTED: no acceptable ciphersuite in TLS_AES_128_GCM_SHA256 -> alert sent
+OK   3. token signed by a fake AS
+       proxy : received alert BAD_TOKEN: BAD_TOKEN: token not signed by the Authentication Server
+       server: BAD_TOKEN: token not signed by the Authentication Server -> alert sent
+OK   4. expired token
+       proxy : received alert BAD_TOKEN: BAD_TOKEN: token expired or not yet valid
+       server: BAD_TOKEN: token expired or not yet valid -> alert sent
+OK   5. token for another audience
+       proxy : received alert BAD_TOKEN: BAD_TOKEN: token is not for the Stream Server
+       server: BAD_TOKEN: token is not for the Stream Server -> alert sent
+OK   6. stolen token, message 1 signed by Mallory
+       proxy : received alert BAD_SIGNATURE: BAD_SIGNATURE: message 1 is not signed by the token owner
+       server: BAD_SIGNATURE: message 1 is not signed by the token owner -> alert sent
+       Mallory: proposal in message 1 changed to TLS_AES_128_GCM_SHA256 only
+OK   7. Mallory downgrades the proposal in message 1
+       proxy : received alert BAD_SIGNATURE: BAD_SIGNATURE: message 1 is not signed by the token owner
+       server: BAD_SIGNATURE: message 1 is not signed by the token owner -> alert sent
+       Mallory: choice in message 2 changed to TLS_AES_128_GCM_SHA256
+OK   8. Mallory downgrades the choice in message 2
+       proxy : BAD_SIGNATURE: message 2 is not signed by the Stream Server -> alert sent
+       server: received alert BAD_SIGNATURE: BAD_SIGNATURE: message 2 is not signed by the Stream Server
+OK   9. fake Stream Server
+       proxy : BAD_SIGNATURE: message 2 is not signed by the Stream Server -> alert sent
+       server: received alert BAD_SIGNATURE: BAD_SIGNATURE: message 2 is not signed by the Stream Server
+OK   10. Mallory replays message 1 of test 1
+       proxy : (Mallory)
+       server: BAD_SEQUENCE: replayed or old message 1 -> alert sent
+OK   11. Mallory sends message 3 first
+       proxy : (Mallory)
+       server: UNEXPECTED_MESSAGE: expected type 1, got type 3 -> alert sent
+======================================
+ALL TESTS PASSED

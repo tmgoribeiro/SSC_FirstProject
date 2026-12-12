@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * TLS 1.3 ciphersuites accepted by the Secure Streaming Protocol (names and 2-byte codes as in TLS 1.3)
+ * WA2: TLS 1.3 ciphersuites accepted by the Secure Streaming Protocol (names and 2-byte codes as in TLS 1.3)
  */
 public class CipherSuites
 {

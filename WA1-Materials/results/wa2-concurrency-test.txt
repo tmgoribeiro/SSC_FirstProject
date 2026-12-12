@@ -1,0 +1,13 @@
+﻿== Sequential: 3 downloads, one after the other
+   client 1  port 8080  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    0,747 s    34744,5 kB/s  hash OK
+   client 2  port 8090  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    1,157 s    22428,4 kB/s  hash OK
+   client 3  port 8080  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    0,350 s    74146,2 kB/s  hash OK
+   total time: 2,368 s
+
+== Concurrent: 3 downloads at the same time
+   client 1  port 8080  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    0,523 s    49630,4 kB/s  hash OK
+   client 2  port 8090  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    0,540 s    47998,0 kB/s  hash OK
+   client 3  port 8080  dante.mp4       HTTP/1.1 200 OK        25941346 bytes    0,524 s    49470,1 kB/s  hash OK
+   total time: 0,581 s  (sequential 2,368 s, speed-up 4,08x)
+======================================
+ALL 3 CONCURRENT STREAMS OK

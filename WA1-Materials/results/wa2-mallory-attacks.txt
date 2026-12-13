@@ -1,0 +1,31 @@
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 none
+Mallory on 8082 -> localhost:8081  attack: none
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 eavesdrop
+Mallory on 8082 -> localhost:8081  attack: eavesdrop
+Mallory listened to 1075 bytes Proxy->Server and 1049125 bytes Server->Proxy (first 1 MB):
+   movie name ".mp4"     (Proxy->Server): not found
+   request "GET /media"   (Proxy->Server): not found
+   response "HTTP/1.1"    (Server->Proxy): not found
+   header "Content-Length" (Server->Proxy): not found
+   MP4 signature "ftyp"   (Server->Proxy): not found
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 flip
+Mallory on 8082 -> localhost:8081  attack: flip on block 50
+Mallory: changed one byte of block 50
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 drop
+Mallory on 8082 -> localhost:8081  attack: drop on block 50
+Mallory: dropped block 50
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 dup
+Mallory on 8082 -> localhost:8081  attack: dup on block 50
+Mallory: sent block 50 twice
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 swap
+Mallory on 8082 -> localhost:8081  attack: swap on block 50
+Mallory: holding block 50 to send it after block 51
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 type
+Mallory on 8082 -> localhost:8081  attack: type on block 50
+Mallory: changed block 50 from Type 4 to Type 5
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 inject
+Mallory on 8082 -> localhost:8081  attack: inject on block 50
+Mallory: injected a forged block with SEQ of block 50
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "tools/out;lib/bcprov-jdk18on-1.86.jar" StreamMallory 8082 localhost 8081 cut
+Mallory on 8082 -> localhost:8081  attack: cut
+Mallory: removed the END message (Type 5) after 25335 blocks

@@ -35,10 +35,11 @@ public final class Common {
     public static final int PUBKEY = 9;
     public static final int COUNTER = 10;
     public static final int FIELDS = 11;
-    public static final String KDF_NAME = "argon2id:v19:t3:m65536:p2";   // WA2: parameters of argon2()
+    public static final String KDF_NAME = "argon2id:v19:t3:m65536:p2";   // parameters of argon2()
 
     /** Argon2id; parameters must be identical at enrollment and at login. */
     public static byte[] argon2(char[] password, byte[] salt) {
+        
         Argon2Parameters params = new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
                 .withVersion(Argon2Parameters.ARGON2_VERSION_13)
                 .withIterations(3)
@@ -238,7 +239,7 @@ public final class Common {
                 i--;
             }
         }
-        
+
         if (removed) Files.write(p, lines, StandardCharsets.UTF_8);
         return removed;
     }

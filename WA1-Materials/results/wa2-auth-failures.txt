@@ -1,0 +1,53 @@
+=== Authentication Server (AS log, lines written during the test) ===
+  rejected: wrong password
+>>> AUTH: FAIL
+  rejected: wrong password
+>>> AUTH: FAIL
+  rejected: wrong password
+  account 'alice@fct.unl.pt' BLOCKED after 3 failures
+>>> AUTH: FAIL
+  rejected: account blocked
+>>> AUTH: FAIL
+  rejected: wrong password
+>>> AUTH: FAIL
+  authenticated 'alice@fct.unl.pt' (proxy proxy-8080)
+>>> AUTH: OK
+  rejected: attribute not registered: role=admin
+>>> AUTH: FAIL
+
+=== Proxy (one start per attempt) ===
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password:
+Server response: OK
+Proxy on http://localhost:8080/  ->  http://localhost:8081
+Secure Proxy proposes: TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256
+Authenticated as alice@fct.unl.pt (proxy-8080), token valid for 150 s
+Pause between blocks: 0 ms
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8081 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=admin
+Password:
+Server response: FAIL
+Proxy not started: authentication refused by the Authentication Server
+
+=== Unblock (administrator, on the AS host) ===
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "authserver/out;lib/bcprov-jdk18on-1.86.jar" Unblock alice@fct.unl.pt
+User 'alice@fct.unl.pt' is ACTIVE again

@@ -1,0 +1,57 @@
+=== Test 1: Proxy proposes streamproxy/ciphersuites.txt, server policy streamserver/ciphersuites.txt ===
+Secure Proxy proposes: TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081898
+   throughput                : 31995,4 kB/s  (25941346 bytes in 0,811 s)
+
+=== Test 2: Proxy proposes streamproxy/suites-128.txt (TLS_AES_GCM_SHA256) ===
+Secure Proxy proposes: TLS_AES_128_GCM_SHA256
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_AES_128_GCM_SHA256
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081898
+   throughput                : 39806,0 kB/s  (25941346 bytes in 0,652 s)
+
+=== Test 3: Proxy proposes streamproxy/suites-chacha.txt ===
+Secure Proxy proposes: TLS_CHACHA20_POLY1305_SHA256
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_CHACHA20_POLY1305_SHA256
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081899
+   throughput                : 30430,2 kB/s  (25941346 bytes in 0,852 s)
+
+=== Test 4: Proxy proposes streamproxy/suites-128-chacha.txt (AES-128 first): the server policy chooses ===
+Secure Proxy proposes: TLS_AES_128_GCM_SHA256, TLS_CHACHA20_POLY1305_SHA256
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_CHACHA20_POLY1305_SHA256
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081899
+   throughput                : 53954,9 kB/s  (25941346 bytes in 0,481 s)
+
+=== Test 5: Proxy proposes streamproxy/suites-128.txt, server policy streamserver/suites-256only.txt ===
+Stream Server:
+Secure Stream Server accepts: TLS_AES_256_GCM_SHA384
+Error: CONFIG_REJECTED: no acceptable ciphersuite in TLS_AES_128_GCM_SHA256
+Proxy:
+Secure Proxy proposes: TLS_AES_128_GCM_SHA256
+[metrics] dante.mp4  HTTP -1  ERROR CONFIG_REJECTED: the Stream Server accepts none of TLS_AES_128_GCM_SHA256
+   encrypted blocks received : 0
+   decrypted blocks forwarded: 0
+   media bytes forwarded     : 0  (asked -1, original file -1)
+   bytes received (network)  : 279
+   throughput                : 0,0 kB/s  (0 bytes in 0,000 s)
+curl:
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> curl.exe -i http://localhost:8080/video/dante.mp4
+HTTP/1.1 502 Bad Gateway
+Content-Length: 0
+Connection: close

@@ -1,0 +1,72 @@
+PS C:\Users\tomas\Desktop\SSC_FirstProject\WA1-Materials> java -cp "streamproxy/out;lib/bcprov-jdk18on-1.86.jar" ProxySocketServer 8080 localhost 8082 streamproxy/ciphersuites.txt alice@fct.unl.pt alice role=student
+Password: 
+
+Server response: OK
+Proxy on http://localhost:8080/  ->  http://localhost:8082
+Secure Proxy proposes: TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256
+Authenticated as alice@fct.unl.pt (proxy-8080), token valid for 150 s
+Pause between blocks: 0 ms
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081898
+   throughput                : 28848,8 kB/s  (25941346 bytes in 0,899 s)
+[metrics] dante.mp4  HTTP 200  COMPLETE (END verified)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081900
+   throughput                : 69016,6 kB/s  (25941346 bytes in 0,376 s)
+Server response: OK
+[metrics] dante.mp4  HTTP 200  ERROR INTEGRITY_FAILURE: Message integrity/authenticity check failed
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 49
+   decrypted blocks forwarded: 48
+   media bytes forwarded     : 49152  (asked 25941346, original file 25941346)
+   bytes received (network)  : 52816
+   throughput                : 10327,8 kB/s  (49152 bytes in 0,005 s)
+[metrics] dante.mp4  HTTP 200  ERROR BAD_SEQUENCE: expected SEQ 2844622469098093319, got 2844622469098093320 (reordered or missing message)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 49
+   decrypted blocks forwarded: 48
+   media bytes forwarded     : 49152  (asked 25941346, original file 25941346)
+   bytes received (network)  : 52817
+   throughput                : 8488,1 kB/s  (49152 bytes in 0,006 s)
+[metrics] dante.mp4  HTTP 200  ERROR BAD_SEQUENCE: expected SEQ 458522018070401839, got 458522018070401838 (replayed or duplicated message)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 50
+   decrypted blocks forwarded: 49
+   media bytes forwarded     : 50176  (asked 25941346, original file 25941346)
+   bytes received (network)  : 53885
+   throughput                : 14704,0 kB/s  (50176 bytes in 0,003 s)
+[metrics] dante.mp4  HTTP 200  ERROR BAD_SEQUENCE: expected SEQ 1317461677457378405, got 1317461677457378406 (reordered or missing message)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 49
+   decrypted blocks forwarded: 48
+   media bytes forwarded     : 49152  (asked 25941346, original file 25941346)
+   bytes received (network)  : 52816
+   throughput                : 7877,6 kB/s  (49152 bytes in 0,006 s)
+[metrics] dante.mp4  HTTP 200  ERROR INTEGRITY_FAILURE: Message integrity/authenticity check failed
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 49
+   decrypted blocks forwarded: 48
+   media bytes forwarded     : 49152  (asked 25941346, original file 25941346)
+   bytes received (network)  : 52816
+   throughput                : 13439,4 kB/s  (49152 bytes in 0,004 s)
+[metrics] dante.mp4  HTTP 200  ERROR INTEGRITY_FAILURE: Message integrity/authenticity check failed
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 49
+   decrypted blocks forwarded: 48
+   media bytes forwarded     : 49152  (asked 25941346, original file 25941346)
+   bytes received (network)  : 52816
+   throughput                : 1686,3 kB/s  (49152 bytes in 0,029 s)
+[metrics] dante.mp4  HTTP 200  INCOMPLETE (java.io.EOFException)
+   ciphersuite               : TLS_AES_256_GCM_SHA384
+   encrypted blocks received : 25335
+   decrypted blocks forwarded: 25334
+   media bytes forwarded     : 25941346  (asked 25941346, original file 25941346)
+   bytes received (network)  : 27081811
+   throughput                : 77173,0 kB/s  (25941346 bytes in 0,336 s)

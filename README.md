@@ -29,8 +29,6 @@ The reports are in the repository root: `79449-72966-WA1-Report.pdf` and `79449-
 | A web browser | Chrome, Edge or Firefox, to play the video |
 | `curl` (optional) | for the command line tests (Windows 10/11 already has `curl.exe`) |
 
-There are no other external libraries.
-
 ## 2. Project structure
 
 ```
@@ -353,16 +351,3 @@ In Windows PowerShell, put the options in quotes and before `-cp`: `java "-Drate
 | `caminandes.mp4` | 126 MB | 2 min 26 s | no. *Caminandes: Gran Dillama*, Blender Foundation (CC BY), `caminandes_gran_dillama.mp4.zip` from <https://cdimage.debian.org/mirror/blender.org/demo/movies> |
 
 You can add any MP4 your browser can play to `streamserver/media/` (file name without spaces).
-
-## 12. Security notes and known limitations
-
-* There are no static keys between proxy and Stream Server. Each session derives new keys from ephemeral ECDH, which gives forward secrecy. We removed the WA1 files `proxycrypto.config` and `sservercrypto.config`.
-* Public keys (`as.pub`, `ss.pub`) are copied by hand. There are no X.509 certificates and no revocation.
-* The token travels in clear in handshake Type 1. An eavesdropper can see the user's email and public key, but can't use the token without the user's private key.
-* Private keys and `users.txt` are not protected on disk (PKCS#8 files without a password). `users.txt` stores Argon2id hashes, not passwords.
-* `Enroll` and `Modify` take the password as a command line argument, so it can stay in the shell history. The proxy and `Login` read it from the console without echo.
-* Seen nonces are kept in memory and are lost if a server restarts. A Type 1 replayed within 60 s would then reach the server, but the attacker can't produce a valid Type 3 without the proxy's ECDH private key.
-* Clocks must be synchronised, since freshness uses a 60 s window.
-* If the END message is removed after the HTTP headers were sent, the proxy detects it and reports `INCOMPLETE`, but the browser already has the `200 OK` and isn't told.
-* Alert messages (Type 255) are not authenticated. An attacker on the path can already cut the connection, so this only affects the reason that gets reported.
-* We don't provide Docker containers. The programs run directly with `java`.

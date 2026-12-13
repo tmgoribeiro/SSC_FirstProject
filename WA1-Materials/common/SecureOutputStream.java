@@ -4,8 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 
 /**
- * Stream written by the Stream Server instead of the socket: each write is sent
- * as an encrypted block (type 4) and close() sends the END (type 5)
+ * Stream written by the Stream Server instead of the socket: each write is sent as an encrypted block (type 4) and close() sends the END (type 5)
  */
 public class SecureOutputStream extends OutputStream
 {

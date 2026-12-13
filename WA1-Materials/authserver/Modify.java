@@ -6,14 +6,15 @@ import java.security.spec.PKCS8EncodedKeySpec;
 
 /**
  * Changes the username, attributes and/or password of an enrolled user ("-" keeps the current value).
- * Use: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | -> <newPassword | -> [host]
  */
 public class Modify {
     public static void main(String[] args) throws Exception {
+        
         if (args.length < 5) {
             System.out.println("Usage: java Modify <email> <username> <newUsername | -> <k1=v1,k2=v2 | -> <newPassword | -> [host]");
             return;
         }
+
         Security.addProvider(new BouncyCastleProvider());
         String email = args[0];
         String username = args[1];
@@ -25,6 +26,7 @@ public class Modify {
             System.out.println("Attributes must be k1=v1,k2=v2 or - (keep)");
             return;
         }
+
         if (newUsername.contains(";")) {
             System.out.println("Username cannot contain ';'");
             return;
@@ -35,24 +37,27 @@ public class Modify {
 
         byte[] hash = new byte[0];
         byte[] salt = new byte[0];
+
         if (!args[4].equals("-")) {                                            // new password: new salt and hash
             salt = new byte[16];
             new SecureRandom().nextBytes(salt);
             hash = Common.argon2(args[4].toCharArray(), salt);
         }
 
-        byte[] request = Common.modification(email, newUsername, attributes, hash, salt,
-                Common.nonce(), System.currentTimeMillis());
+        byte[] request = Common.modification(email, newUsername, attributes, hash, salt, Common.nonce(), System.currentTimeMillis());
         String status = Common.sendRequest("MODIFY", request, privateKey, host);
         System.out.println("Server response: " + status);
+       
         if (!status.equals("OK")) return;
 
         if (salt.length > 0)
             Files.write(Path.of("streamproxy", username + ".salt"), salt);
+        
         if (!newUsername.isEmpty())                                            // local files follow the new username
             for (String ext : new String[] { ".key", ".salt", ".pub", ".cnt" })
                 if (Files.exists(Path.of("streamproxy", username + ext)))
                     Files.move(Path.of("streamproxy", username + ext), Path.of("streamproxy", newUsername + ext));
+        
         System.out.println("User '" + email + "' modified");
     }
 }

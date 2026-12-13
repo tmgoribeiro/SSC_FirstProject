@@ -7,8 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Tests the protocol messages: a sender records a session, Mallory changes it,
- * and the receiver must accept the normal session and reject every attack
+ * Tests the protocol messages: a sender records a session, Mallory changes it, and the receiver must accept the normal session and reject every attack
  */
 public class ChannelTest
 {
@@ -27,6 +26,7 @@ public class ChannelTest
             System.out.println("Use: java ChannelTest <config file>");
             System.exit(-1);
         }
+
         cfg = CryptoConfig.load(args[0]);
         System.out.println("Config: " + cfg.proposal() + (cfg.macAlgorithm != null ? " + " + cfg.macAlgorithm : ""));
         seqX = new SecureRandom().nextLong() & Long.MAX_VALUE;   // random initial SEQ
@@ -79,6 +79,7 @@ public class ChannelTest
     {
         ByteArrayOutputStream ignore = new ByteArrayOutputStream();
         SecureChannel receiver = new SecureChannel(new ByteArrayInputStream(join(messages)), ignore, new CryptoSuite(cfg));
+        
         try
         {
             receiver.openSeqInside(receiver.receive(Protocol.TYPE_2), seqX + 1);
@@ -262,6 +263,7 @@ public class ChannelTest
         List<byte[]> r = new ArrayList<>();
         DataInputStream d = new DataInputStream(new ByteArrayInputStream(wire));
         int pos = 0;
+        
         while (pos < wire.length)
         {
             d.skipBytes(5);

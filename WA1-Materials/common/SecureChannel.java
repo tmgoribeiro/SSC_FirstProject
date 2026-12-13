@@ -13,8 +13,8 @@ public class SecureChannel
 {
     private final DataInputStream in;
     private final DataOutputStream out;
-    private CryptoSuite suite;                       // WA2: protects the messages this side sends
-    private CryptoSuite receiveSuite;                // WA2: protects the messages this side receives
+    private CryptoSuite suite;                       //protects the messages this side sends
+    private CryptoSuite receiveSuite;                // protects the messages this side receives
 
     // metrics: bytes really sent / received on the network
     public long bytesSent = 0;
@@ -32,11 +32,11 @@ public class SecureChannel
         this.in = new DataInputStream(in);
         this.out = new DataOutputStream(out);
         this.suite = suite;
-        this.receiveSuite = suite;                   // WA2: same key in both directions until setSuites
+        this.receiveSuite = suite;                   // same key in both directions until setSuites
     }
 
     /**
-     * WA2: use the session keys derived in the handshake (one key per direction)
+     * Use the session keys derived in the handshake (one key per direction)
      *
      * @param send : suite for the messages this side sends
      * @param receive : suite for the messages this side receives
@@ -131,7 +131,7 @@ public class SecureChannel
         }
         catch (IOException e)
         {
-            // the other side is already gone: nothing to do 
+            // the other side is already gone
         }
     }
 
@@ -160,12 +160,15 @@ public class SecureChannel
     public byte[] openSeqInside(Message m, long expectedSeq) throws ProtocolException
     {
         byte[] plaintext = decrypt(m.payload, aad(m.type));
+        
         if (plaintext.length < 8)
             throw new ProtocolException(Protocol.ALERT_MALFORMED, "no sequence number");
+        
         long seq = Utils.bytesToLong(plaintext, 0);
         checkSeq(seq, expectedSeq);
         byte[] body = new byte[plaintext.length - 8];
         System.arraycopy(plaintext, 8, body, 0, body.length);
+        
         return body;
     }
 
@@ -195,10 +198,12 @@ public class SecureChannel
     {
         if (m.payload.length < 8)
             throw new ProtocolException(Protocol.ALERT_MALFORMED, "no sequence number");
+        
         long seq = Utils.bytesToLong(m.payload, 0);
         checkSeq(seq, expectedSeq);
         byte[] encrypted = new byte[m.payload.length - 8];
         System.arraycopy(m.payload, 8, encrypted, 0, encrypted.length);
+       
         return decrypt(encrypted, aad(m.type, seq));
     }
 
@@ -255,8 +260,6 @@ public class SecureChannel
     private static void checkSeq(long seq, long expectedSeq) throws ProtocolException
     {
         if (seq != expectedSeq)
-            throw new ProtocolException(Protocol.ALERT_BAD_SEQUENCE,
-                "expected SEQ " + expectedSeq + ", got " + seq
-                + (seq < expectedSeq ? " (replayed or duplicated message)" : " (reordered or missing message)"));
+            throw new ProtocolException(Protocol.ALERT_BAD_SEQUENCE, "expected SEQ " + expectedSeq + ", got " + seq + (seq < expectedSeq ? " (replayed or duplicated message)" : " (reordered or missing message)"));
     }
 }

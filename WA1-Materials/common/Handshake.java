@@ -413,19 +413,25 @@ public class Handshake
     static synchronized boolean fresh(byte[] nonce, long time)
     {
         long now = System.currentTimeMillis();
+        
         if (Math.abs(now - time) > FRESHNESS_MS)
             return false;
         List<String> old = new ArrayList<>();           // forget expired nonces
+        
         for (Map.Entry<String, Long> e : seenNonces.entrySet())
         {
             if (now - e.getValue() > 2 * FRESHNESS_MS)
                 old.add(e.getKey());
         }
+        
         for (int i = 0; i < old.size(); i++)
             seenNonces.remove(old.get(i));
+        
         String key = Utils.toHex(nonce, nonce.length);
+        
         if (seenNonces.containsKey(key))
             return false;
+        
         seenNonces.put(key, now);
         return true;
     }

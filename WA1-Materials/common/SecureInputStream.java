@@ -3,8 +3,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Stream read by the Proxy instead of the socket: returns the decrypted blocks
- * (type 4) and ends only with a valid END (type 5)
+ * Stream read by the Proxy instead of the socket: returns the decrypted blocks (type 4) and ends only with a valid END (type 5)
  */
 public class SecureInputStream extends InputStream
 {

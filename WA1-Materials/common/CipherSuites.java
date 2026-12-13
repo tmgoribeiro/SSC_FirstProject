@@ -10,9 +10,9 @@ import java.util.List;
  */
 public class CipherSuites
 {
-    public static final int TLS_AES_128_GCM_SHA256       = 0x1301;   // mandatory
-    public static final int TLS_AES_256_GCM_SHA384       = 0x1302;   // recommended
-    public static final int TLS_CHACHA20_POLY1305_SHA256 = 0x1303;   // recommended
+    public static final int TLS_AES_128_GCM_SHA256       = 0x1301;   
+    public static final int TLS_AES_256_GCM_SHA384       = 0x1302;   
+    public static final int TLS_CHACHA20_POLY1305_SHA256 = 0x1303;  
 
     /**
      * Name of a ciphersuite
@@ -85,6 +85,7 @@ public class CipherSuites
     public static CryptoConfig config(int code, byte[] key)
     {
         CryptoConfig c = new CryptoConfig();
+        
         if (code == TLS_CHACHA20_POLY1305_SHA256)
         {
             c.algorithm = "ChaCha20";
@@ -97,6 +98,7 @@ public class CipherSuites
             c.mode = "GCM";
             c.padding = "NoPadding";
         }
+       
         c.ivSize = 96;
         c.symKey = key;
         c.symKeySize = key.length * 8;
@@ -112,6 +114,7 @@ public class CipherSuites
     public static int[] load(String file) throws IOException
     {
         List<Integer> codes = new ArrayList<>();
+        
         for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8))
         {
             line = line.replaceAll("#.*", "").trim();
@@ -122,11 +125,15 @@ public class CipherSuites
                 throw new IOException("Unknown ciphersuite " + line + " in " + file);
             codes.add(c);
         }
+       
         if (codes.isEmpty())
             throw new IOException("No ciphersuite in " + file);
+        
         int[] result = new int[codes.size()];
+        
         for (int i = 0; i < result.length; i++)
             result[i] = codes.get(i);
+        
         return result;
     }
 
@@ -139,12 +146,14 @@ public class CipherSuites
     public static String names(int[] codes)
     {
         StringBuilder sb = new StringBuilder();
+        
         for (int i = 0; i < codes.length; i++)
         {
             if (i > 0)
                 sb.append(", ");
             sb.append(name(codes[i]));
         }
+        
         return sb.toString();
     }
 }
